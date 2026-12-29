@@ -37,7 +37,9 @@ tests/mock-gateway/     # gateway stand-in, see its README
 ## Commands
 
 - `npm test` — unit tests for the core
-- `npm run dev:nova` — Vite dev server (port 5173), talks to the gateway on 8080
+- `npm run dev:nova` — Vite dev server (port 5173); proxies `/api` and `/ws` to the
+  gateway on 8080 (Decaid 0.9.5+ rejects other origins). Another gateway:
+  `NOVA_GATEWAY=http://<ip>:8080`
 - `npm run build:nova` — production build into `packages/nova/dist`
 - `npm run dev:gateway` — build and serve against the mock gateway (port 8080;
   `PORT=8090` plus `?gateway=http://localhost:8090` if the real app owns 8080)

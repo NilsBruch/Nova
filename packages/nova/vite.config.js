@@ -6,6 +6,9 @@ import { join } from 'node:path';
 
 const SKIN_ID = process.env.VITE_SKIN_ID || 'Nova-skin';
 const APP_VERSION = process.env.VITE_APP_VERSION || '0.1';
+// The gateway the dev server proxies to: the Decent app on this machine by
+// default, or e.g. NOVA_GATEWAY=http://192.168.1.50:8080 for a tablet's.
+const DEV_GATEWAY = process.env.NOVA_GATEWAY || 'http://localhost:8080';
 
 /**
  * Emits the Decent skin manifest into the build output. The Decent app reads
@@ -32,6 +35,36 @@ function skinManifest() {
   };
 }
 
+/**
+ * Dev server only: route the skin's API calls through this server.
+ *
+ * Decaid (0.9.5+) refuses browser requests from any origin it doesn't serve
+ * itself — the dev server on :5173 got 403 on every call, so the skin booted
+ * with no recipes. Its remedy: a dev server proxies the API and drops the
+ * Origin header. So the page points core at its OWN origin (core reads
+ * ?gateway=, see core/config.js — added here before any module runs, unless
+ * one was given), and server.proxy below forwards /api and /ws to the gateway
+ * without the Origin header. The built skin is untouched: Decaid serves it
+ * itself, same origin.
+ */
+function devGatewayProxy() {
+  return {
+    name: 'nova-dev-gateway',
+    apply: 'serve',
+    transformIndexHtml() {
+      return [{
+        tag: 'script',
+        injectTo: 'head-prepend',
+        children: "(function(){var p=new URLSearchParams(location.search);if(p.has('gateway'))return;p.set('gateway',location.origin);history.replaceState(null,'',location.pathname+'?'+p+location.hash);})();",
+      }];
+    },
+  };
+}
+const stripOrigin = (proxy) => {
+  proxy.on('proxyReq', (req) => req.removeHeader('origin'));
+  proxy.on('proxyReqWs', (req) => req.removeHeader('origin'));
+};
+
 export default defineConfig({
   // Relative asset paths: the Decent app may serve the skin from a sub-path.
   base: './',
@@ -42,7 +75,7 @@ export default defineConfig({
   // a chunk the server never served, white-screening the tablet with a module
   // "loading failed". A single file has no cross-file hash to mismatch and no
   // extra request to 404, matching how the vanilla NSX skin stays self-contained.
-  plugins: [vue(), viteSingleFile(), skinManifest()],
+  plugins: [vue(), viteSingleFile(), skinManifest(), devGatewayProxy()],
   build: {
     outDir: 'dist',
     assetsDir: 'assets',
@@ -53,9 +86,10 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // No API proxy on purpose: the shared core (core/config.js) builds absolute
-    // gateway URLs (http://<hostname>:8080) and opens its own WebSockets, so it
-    // talks to the gateway directly. The mock gateway sends permissive CORS
-    // headers in dev to allow that cross-origin call from this dev server.
+    // See devGatewayProxy above: the gateway only answers without an Origin.
+    proxy: {
+      '/api': { target: DEV_GATEWAY, changeOrigin: true, configure: stripOrigin },
+      '/ws': { target: DEV_GATEWAY, changeOrigin: true, ws: true, configure: stripOrigin },
+    },
   },
 });

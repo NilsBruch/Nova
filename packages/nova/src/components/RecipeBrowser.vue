@@ -19,10 +19,11 @@
  */
 import { computed, onMounted, ref, watch, onBeforeUnmount, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { loadRecipeChecked } from '../composables/useBeanActions.js';
-import { RECIPE_RATING, recipe, refreshRecipes, selectRecipe, schedulePushForRecipe, deleteRecipe, volumeCalibrationForShot, currentRecipeShots, loadRecipeShots, recipeShotsKey } from '../composables/useRecipe.js';
+import { loadRecipeChecked, offerExistingRecipe } from '../composables/useBeanActions.js';
+import { RECIPE_RATING, recipe, recipes, refreshRecipes, selectRecipe, schedulePushForRecipe, deleteRecipe, volumeCalibrationForShot, createDuplicate, currentRecipeShots, loadRecipeShots, recipeShotsKey } from '../composables/useRecipe.js';
 import { openHistoryAt } from '../composables/useLiveShot.js';
-import { shots, loadShots, formatDateParts, recipeCoffeeName, recipeRoasterName } from '../composables/useCore.js';
+import { shots, loadShots, formatDateParts, recipeCoffeeName, recipeRoasterName, grinders, singleGrinder, formatGrinderLabel } from '../composables/useCore.js';
+import { showToast } from '../composables/useToast.js';
 import { skinSettings } from '../composables/useSettings.js';
 import { openConfirm, openChooser } from '../composables/useModals.js';
 import { favoriteMenuOptions, handleFavoriteChoice } from '../composables/useFavorites.js';
@@ -39,7 +40,9 @@ import { dispTemp, tempUnitLabel } from '../composables/useUnits.js';
 // showProfilePicker) — reused here for the card long-press menu's Change
 // bean/grinder/profile, since this layout drops the identity bubbles
 // entirely (the card list is already how you switch bean+profile combos).
-const emit = defineEmits(['edit-profile', 'open-roast', 'pick-bean', 'pick-grinder', 'pick-profile']);
+// `duplicate` { source, change }: the coffee page opens the wizard for a copy
+// with a new bean or profile (RecipePicker's copyFrom) — see openDuplicate.
+const emit = defineEmits(['edit-profile', 'open-roast', 'pick-bean', 'pick-grinder', 'pick-profile', 'duplicate']);
 const { t } = useI18n();
 const { NSXCore } = window;
 
@@ -149,10 +152,47 @@ async function pick(entry) {
 async function openCardMenu(entry) {
   const choice = await openChooser({
     title: NSXCore.recipeFavorite(entry) || `${recipeRoasterName(entry)} – ${recipeCoffeeName(entry)}`,
-    options: [...favoriteMenuOptions(entry), ['delete', t('common.delete')]],
+    options: [...favoriteMenuOptions(entry), ['duplicate', t('recipeCopy.duplicate')], ['delete', t('common.delete')]],
   });
   if (await handleFavoriteChoice(choice, entry)) return;
-  if (choice === 'delete') await confirmDeleteRecipe(entry);
+  if (choice === 'duplicate') await openDuplicate(entry);
+  else if (choice === 'delete') await confirmDeleteRecipe(entry);
+}
+
+/**
+ * Duplicate: everything stays the source's except the one thing chosen here.
+ * In Nova a recipe IS bean + grinder + profile, so one of those must differ —
+ * a copy with only another grind or yield would be the same recipe twice
+ * (and claim the same shots); that is what turning the dials is for. A new
+ * bean or profile goes through the wizard (the coffee page hosts it, via
+ * `duplicate`); another grinder is one question, answered right here.
+ */
+async function openDuplicate(entry) {
+  const change = await openChooser({
+    title: t('recipeCopy.whatDiffers'),
+    options: [
+      ['bean', t('recipeCopy.newBean')],
+      ...(singleGrinder.value ? [] : [['grinder', t('recipeCopy.newGrinder')]]),
+      ['profile', t('recipeCopy.newProfile')],
+    ],
+  });
+  if (!change) return;
+  if (change !== 'grinder') { emit('duplicate', { source: entry, change }); return; }
+  const grinderId = await openChooser({
+    title: t('recipePicker.chooseGrinder'),
+    options: grinders.value.filter((g) => g.id !== entry.grinderId).map((g) => [g.id, formatGrinderLabel(g)]),
+  });
+  const grinder = grinders.value.find((g) => g.id === grinderId);
+  if (!grinder) return;
+  // That grinder may already have this bean + profile: offer that recipe
+  // (its bag reopened if all are closed) instead of creating anything.
+  const existing = NSXCore.findMatchingRecipe(recipes.value, NSXCore.recipeCopyCandidate(entry, { grinder }));
+  if (existing) {
+    if (await offerExistingRecipe(existing)) showToast(t('recipePicker.existingLoaded'));
+    return;
+  }
+  const { existed } = await createDuplicate(entry, { grinder });
+  showToast(t(existed ? 'recipePicker.existingLoaded' : 'recipeCopy.created'));
 }
 
 async function confirmDeleteRecipe(entry) {

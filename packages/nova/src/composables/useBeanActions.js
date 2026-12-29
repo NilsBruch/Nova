@@ -25,7 +25,7 @@ import i18n from '../i18n/index.js';
 import { openConfirm, openChooser, openRoastDate } from './useModals.js';
 import { recipesUsingBean, deleteRecipesUsingBean, refreshRecipes, beanForRecipe, selectRecipe } from './useRecipe.js';
 import { loadBatchMap, allBatches, finishedBeanIds, finishedGuardHold } from './useDiary.js';
-import { formatLongDate } from './useCore.js';
+import { formatLongDate, recipeRoasterName, recipeCoffeeName, recipeProfileTitle } from './useCore.js';
 
 const { NSXCore, NSXApi } = window;
 const t = (...args) => i18n.global.t(...args);
@@ -222,11 +222,7 @@ export async function chooseBagForFinishedCoffee(entry) {
   const bean = beanForRecipe(entry);
   if (!bean?.id || !finishedBeanIds.value.has(bean.id)) return null;
 
-  // The most recent bag: newest roast first, undated bags last.
-  const last = allBatches.value
-    .filter((p) => p.bean.id === bean.id)
-    .map((p) => p.batch)
-    .sort((a, b) => String(b.roastDate || '').localeCompare(String(a.roastDate || '')))[0];
+  const last = lastBagOf(bean);
   const lastLabel = last?.roastDate ? t('diary.roastedOn', { date: formatLongDate(last.roastDate) }) : t('diary.noRoastDate');
 
   const choice = await openChooser({
@@ -237,11 +233,7 @@ export async function chooseBagForFinishedCoffee(entry) {
     ],
   });
   try {
-    if (choice === 'reopen') {
-      const batch = await toggleArchiveBatch(last); // archived -> open
-      await loadBatchMap();
-      return { batch: { ...last, ...(batch || {}), archived: false } };
-    }
+    if (choice === 'reopen') return await reopenBag(last);
     if (choice === 'new') {
       // A new bag is a new roast: ask its date straight away. Cancelling the
       // calendar cancels the whole load — no undated bag left behind.
@@ -265,6 +257,70 @@ export async function chooseBagForFinishedCoffee(entry) {
     NSXCore.emit('toast', err?.message || String(err));
   }
   return false;
+}
+
+/** The most recent of `bags`: newest roast first, undated bags last. */
+function newestBag(bags) {
+  return [...bags].sort((a, b) => String(b.roastDate || '').localeCompare(String(a.roastDate || '')))[0] ?? null;
+}
+/** A coffee's most recent bag, from the Diary's bag map. */
+function lastBagOf(bean) {
+  return newestBag(allBatches.value.filter((p) => p.bean.id === bean.id).map((p) => p.batch));
+}
+
+/** Opens a done bag again; resolves { batch } as chooseBagForFinishedCoffee does. */
+async function reopenBag(bag) {
+  const batch = await toggleArchiveBatch(bag); // archived -> open
+  await loadBatchMap();
+  return { batch: { ...bag, ...(batch || {}), archived: false } };
+}
+
+/**
+ * Duplicating a recipe landed on one that already exists — the same bean,
+ * grinder and profile (another bean picked by mistake, say). Say so, and load
+ * THAT one only if asked. When all of its coffee's bags are closed, say that
+ * too: loading it then means opening its last bag again, so that is what the
+ * button does. Resolves true when it was loaded, false when cancelled.
+ */
+export async function offerExistingRecipe(existing) {
+  const bean = beanForRecipe(existing);
+  // The bean's bags straight from the gateway, not the Diary's bag map: that
+  // map leaves ARCHIVED beans out, and the bean chooser has typically just
+  // taken this one out of the archive — so by the map the coffee looked
+  // unfinished, and the recipe loaded with every bag still closed.
+  let bags = [];
+  if (bean?.id) {
+    try {
+      const res = await NSXApi.fetchBatches(bean.id, true);
+      bags = Array.isArray(res) ? res : (res?.items ?? []);
+    } catch (err) {
+      console.warn("[Nova] could not read this coffee's bags", err?.message);
+    }
+  }
+  const closed = bags.length > 0 && NSXCore.allBatchesFinished(bags);
+  const last = closed ? newestBag(bags) : null;
+  const ok = await openConfirm({
+    title: t('recipeCopy.existsTitle'),
+    message: [
+      `${recipeRoasterName(existing)} – ${recipeCoffeeName(existing)} · ${recipeProfileTitle(existing)}`,
+      closed ? t('recipeCopy.bagsClosed') : '',
+    ].filter(Boolean).join('. '),
+    confirmLabel: t(closed && last ? 'recipeCopy.reopenAndLoad' : 'recipeCopy.loadExisting'),
+  });
+  if (!ok) return false;
+  finishedGuardHold.value++;
+  try {
+    const bag = closed && last ? await reopenBag(last) : null;
+    // Through loadRecipeChecked: with the bag open again it simply loads; were
+    // the bag map stale, it still asks rather than brewing from a closed bag.
+    return await loadRecipeChecked(existing, { batch: bag?.batch ?? null });
+  } catch (err) {
+    console.warn('[Nova] could not load the existing recipe', err?.message);
+    NSXCore.emit('toast', err?.message || String(err));
+    return false;
+  } finally {
+    finishedGuardHold.value--;
+  }
 }
 
 /**

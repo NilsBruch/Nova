@@ -48,6 +48,17 @@ const showProfileEditor = ref(false);
 const showBeanChooser = ref(false);
 // The bean->profile creation wizard — the same entry point the Diary's "+" uses.
 const showRecipeCreator = ref(false);
+// Set while the wizard is making a DUPLICATE (the list's hold menu, see
+// RecipeBrowser's openDuplicate): { source, change: 'bean' | 'profile' }.
+const duplicateOf = ref(null);
+function openDuplicate(d) {
+  duplicateOf.value = d;
+  showRecipeCreator.value = true;
+}
+function closeRecipeCreator() {
+  showRecipeCreator.value = false;
+  duplicateOf.value = null;
+}
 
 // Bean and grinder tiles' own pickers — see useRecipe.js's setRecipeBean/
 // setRecipeGrinder for why these swap in place (same recipe.id) rather than
@@ -221,6 +232,7 @@ async function onBatchPicked(batch) {
       @pick-bean="showBeanChooser = true"
       @pick-grinder="pickGrinder"
       @pick-profile="showProfilePicker = true"
+      @duplicate="openDuplicate"
     />
 
     <RecipeBody
@@ -240,9 +252,10 @@ async function onBatchPicked(batch) {
     <PageTransition>
       <RecipePicker
         v-if="showRecipeCreator"
-
-        @back="showRecipeCreator = false"
-        @created="showRecipeCreator = false"
+        :copy-from="duplicateOf?.source ?? null"
+        :copy-change="duplicateOf?.change ?? 'bean'"
+        @back="closeRecipeCreator"
+        @created="closeRecipeCreator"
       />
     </PageTransition>
     <PageTransition>

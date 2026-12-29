@@ -21,6 +21,9 @@ import { useI18n } from 'vue-i18n';
 import { formatLongDate } from '../composables/useCore.js';
 import { useBeanBatches } from '../composables/useBeanBatches.js';
 import RoastDatePicker from './RoastDatePicker.vue';
+import { openConfirm } from '../composables/useModals.js';
+import { toggleArchiveBatch } from '../composables/useBeanActions.js';
+import { loadBatchMap } from '../composables/useDiary.js';
 
 const props = defineProps({
   bean: { type: Object, required: true },
@@ -32,7 +35,27 @@ const { NSXCore } = window;
 const { batches, loading, failed, load } = useBeanBatches();
 load(props.bean?.id);
 
-function pickExisting(b) {
+/**
+ * A bag marked done never gets another shot (core's resolveBrewBatch skips
+ * it), so brewing from one means opening it again — asked, not done behind
+ * the user's back: a closed bag is easy to tap by mistake in this list.
+ */
+async function pickExisting(b) {
+  if (b.archived) {
+    const ok = await openConfirm({
+      title: t('batchPicker.closedTitle'),
+      message: b.roastDate ? t('diary.roastedOn', { date: formatLongDate(b.roastDate) }) : t('diary.noRoastDate'),
+      confirmLabel: t('batchPicker.reopen'),
+    });
+    if (!ok) return;
+    try {
+      await toggleArchiveBatch(b); // done -> open
+      await loadBatchMap();
+    } catch (err) {
+      NSXCore.emit('toast', err?.message || String(err));
+      return;
+    }
+  }
   emit('pick', { id: b.id, roastDate: b.roastDate ?? null });
 }
 

@@ -384,6 +384,60 @@
     return out;
   }
 
+  /**
+   * What a DUPLICATE of recipe `source` starts with: its identity (bean,
+   * grinder, profile — the caller then changes at least one, or it would be
+   * the same recipe) and its dial-in (dose, yield, grind, temperature, stop at
+   * weight) and DYE fields (basket, equipment, barista, drinker…).
+   *
+   * Deliberately NOT carried over: the id, the favourite name (one recipe per
+   * name), the rating and last use (the copy hasn't been brewed), the bag and
+   * roast date (the copy's bean decides those), and the learned volume
+   * calibration — it is the coffee's own; a new recipe borrows one from the
+   * other recipes on its profile until its own shots teach it.
+   */
+  function recipeCopyFields(source) {
+    const r = source || {};
+    return {
+      coffeeRoaster: r.coffeeRoaster || "—",
+      coffeeName: r.coffeeName || "—",
+      beanId: r.beanId ?? null,
+      grinderId: r.grinderId ?? null,
+      grinderModel: r.grinderModel || "—",
+      grinderSetting: r.grinderSetting || "—",
+      targetDoseWeight: Number(r.targetDoseWeight) || 0,
+      targetYield: Number(r.targetYield) || 0,
+      groupTemp: Number(r.groupTemp) || 0,
+      profileTitle: r.profileTitle || "—",
+      selectedProfileId: r.selectedProfileId ?? null,
+      stopAtWeight: r.stopAtWeight !== false,
+      dye: NSXCore.normalizeDye ? NSXCore.normalizeDye(r.dye) : { ...(r.dye || {}) },
+    };
+  }
+
+  /**
+   * The copy of `source` with its one change applied — `bean` (a bean record),
+   * `grinder` (a grinder record) or `profile` (a library profile record, as
+   * the profile picker hands it over) — as recipe fields. A new profile
+   * brings its own temperature: the recipe's temperature is a shift against
+   * its profile's. Used both to build the copy and to find out BEFORE building
+   * it whether that recipe already exists (findMatchingRecipe).
+   */
+  function recipeCopyCandidate(source, { bean = null, grinder = null, profile = null } = {}) {
+    const c = recipeCopyFields(source);
+    if (bean) Object.assign(c, { coffeeRoaster: bean.roaster || "—", coffeeName: bean.name || "—", beanId: bean.id ?? null });
+    if (grinder) Object.assign(c, { grinderId: grinder.id ?? null, grinderModel: grinder.model || "—" });
+    if (profile) {
+      const temp = NSXCore.resolveProfileTemp ? NSXCore.resolveProfileTemp(profile.profile) : null;
+      Object.assign(c, {
+        profileTitle: profile.profile?.title || "—",
+        selectedProfileId: profile.id ?? null,
+        ...(temp != null ? { groupTemp: temp } : {}),
+      });
+    }
+    return c;
+  }
+
   /** The library recipe with this identity (isSameRecipe), or null.
    *  `exceptId` skips one entry — the recipe being edited itself. */
   function findMatchingRecipe(recipes, workflow, exceptId = null) {
@@ -1268,6 +1322,8 @@
     isSameRecipe,
     getRecipeIdentityKey,
     findMatchingRecipe,
+    recipeCopyFields,
+    recipeCopyCandidate,
     normalizeFavoriteName,
     recipeFavorite,
     favoriteHolder,

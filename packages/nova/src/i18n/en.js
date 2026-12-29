@@ -645,6 +645,26 @@ export default {
     moveTitle: '“{name}” is already a favourite. Move it here?',
     move: 'Move',
   },
+  // The recipe wizard's bag step (BatchPicker.vue): picking a closed bag.
+  batchPicker: {
+    closedTitle: 'This bag is closed. Reopen it?',
+    reopen: 'Reopen bag',
+  },
+  // Duplicate a recipe from its hold menu (RecipeBrowser, RecipePicker).
+  recipeCopy: {
+    duplicate: 'Duplicate…',
+    whatDiffers: 'What is different in the copy?',
+    newBean: 'Another bean',
+    newGrinder: 'Another grinder',
+    newProfile: 'Another profile',
+    create: 'Create copy',
+    created: 'Copy created and loaded',
+    // The copy would be a recipe that already exists (offerExistingRecipe).
+    existsTitle: 'This recipe already exists',
+    bagsClosed: 'All bags of this coffee are closed',
+    reopenAndLoad: 'Reopen bag & load',
+    loadExisting: 'Load it',
+  },
   recipeDye: {
     // The button on the coffee page, left of Rate. "Edit": the page is where
     // the whole recipe is edited now — see RecipeDyeModal's own header.

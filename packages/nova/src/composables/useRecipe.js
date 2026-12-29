@@ -880,6 +880,51 @@ export async function composeNewRecipe({ bean, profile, seedContext = null, batc
   return inheritedRoastDate;
 }
 
+/**
+ * DUPLICATE library recipe `source` with one thing changed — `bean` (+ its
+ * `batch`), `grinder`, or `profile` (a ProfilePicker record) — and load it.
+ * Everything else comes from the source (core's recipeCopyCandidate): dose,
+ * yield, grind, temperature, stop at weight, kit and people. A new profile
+ * brings its own temperature, since the recipe's temperature is a shift
+ * against its profile's (see applyEditedLibraryProfile).
+ *
+ * One recipe per bean + grinder + profile: if the result already exists (the
+ * same bean was picked again, say), THAT recipe is loaded instead of a copy
+ * saved beside it. Resolves to { entry, existed }.
+ */
+export async function createDuplicate(source, { bean = null, batch = null, grinder = null, profile = null } = {}) {
+  recipeParked.value = false;
+  recipe.id = null;
+  Object.assign(recipe, NSXCore.recipeCopyCandidate(source, { bean, grinder, profile }), {
+    beanUnlinked: false,
+    favorite: null,
+    rating: 0,
+    beanBatchId: null,
+    roastDate: null,
+    volumeCalibration: { factor: 1.0, samples: [] },
+  });
+  // The bag: the one the wizard picked, else the bean's open bag — as for a
+  // new recipe (composeNewRecipe); ensureRecipeBatch is the last resort.
+  if (batch?.id) {
+    recipe.beanBatchId = batch.id;
+    recipe.roastDate = batch.roastDate ?? null;
+  } else if (recipe.beanId) {
+    try {
+      const open = await NSXCore.resolveBrewBatch(recipe.beanId);
+      if (open?.id) { recipe.beanBatchId = open.id; recipe.roastDate = open.roastDate ?? null; }
+    } catch (err) {
+      console.warn('[Nova] could not read the open bag for this bean', err?.message);
+    }
+  }
+  await pushRecipe();
+  const existing = NSXCore.findMatchingRecipe(recipes.value, recipe);
+  if (existing) {
+    await selectRecipe(existing, { batch });
+    return { entry: existing, existed: true };
+  }
+  return { entry: await createRecipeFromCurrent(), existed: false };
+}
+
 /** Case-insensitive match on the identity a recipe carries (roaster + name +
  *  profile title). Nothing else links a bean+profile pair to a recipe — a shot
  *  has no recipe id of its own, only these strings. */

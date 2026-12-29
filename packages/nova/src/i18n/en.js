@@ -92,6 +92,11 @@ export default {
       profile: 'Not learned for this coffee yet: taken from the other recipe on this profile. | Not learned for this coffee yet: taken from the {n} other recipes on this profile.',
       default: 'Not calibrated yet — 1 ml per gram until the first shot with a scale.',
     },
+    reset: 'Reset calibration',
+    close: 'Close',
+    resetTitle: "Reset this recipe's calibration?",
+    resetMessage: 'It starts over: from the other recipes on this profile, or 1 ml per gram, until the next shot with a scale.',
+    resetDone: 'Calibration reset',
   },
   espresso: {
     pageTitle: 'Coffee',

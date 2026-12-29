@@ -324,6 +324,18 @@ export async function saveVolumeCalibration(cal) {
   await persistCurrentRecipeEdits();
 }
 
+/**
+ * Forget the loaded recipe's own volume calibration (Virtual scale → Reset):
+ * back to the shape a new recipe starts with, so effectiveVolumeCalibration
+ * borrows the profile's other recipes again (or 1 ml per g) until the next
+ * shot with a scale teaches it anew. Pushed, so the machine's volume stop
+ * follows at once.
+ */
+export async function resetVolumeCalibration() {
+  recipe.volumeCalibration = { factor: 1.0, samples: [] };
+  await pushRecipe();
+}
+
 /** The recipe created in this session, while it's still the loaded one and
  *  still unbrewed — the ONLY recipe useRecipeList hoists to the top of the
  *  list (a brand-new recipe has no shot to date it, so plain recency order

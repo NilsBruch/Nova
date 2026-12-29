@@ -219,18 +219,21 @@ export function resolveRoastDate(value) {
 }
 
 export const confirmState = reactive({
-  open: false, title: '', message: '', confirmLabel: '', danger: false, alert: false, _resolve: null,
+  open: false, title: '', message: '', confirmLabel: '', cancelLabel: '', danger: false, alert: false, _resolve: null,
 });
 
 /**
- * @param {{ title: string, message?: string, confirmLabel?: string, danger?: boolean }} opts
+ * @param {{ title: string, message?: string, confirmLabel?: string, cancelLabel?: string, danger?: boolean }} opts
+ *   cancelLabel: the dismiss button's text when it isn't "Cancel" — e.g. "Close"
+ *   on an info message whose other button is an optional action.
  * @returns {Promise<boolean>} true if confirmed, false if cancelled
  */
-export function openConfirm({ title, message = '', confirmLabel = '', danger = false }) {
+export function openConfirm({ title, message = '', confirmLabel = '', cancelLabel = '', danger = false }) {
   return new Promise((resolve) => {
     confirmState.title = title;
     confirmState.message = message;
     confirmState.confirmLabel = confirmLabel;
+    confirmState.cancelLabel = cancelLabel;
     confirmState.danger = danger;
     confirmState.alert = false;
     confirmState._resolve = resolve;
@@ -245,6 +248,7 @@ export function openAlert({ title, message = '', confirmLabel = '' }) {
     confirmState.title = title;
     confirmState.message = message;
     confirmState.confirmLabel = confirmLabel;
+    confirmState.cancelLabel = '';
     confirmState.danger = false;
     confirmState.alert = true;
     confirmState._resolve = resolve;

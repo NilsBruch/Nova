@@ -14,8 +14,9 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { grinders } from './useCore.js';
-import { recipe, pushRecipe, setRecipeRating, effectiveVolumeCalibration } from './useRecipe.js';
-import { openNumberPad, openRating, openAlert } from './useModals.js';
+import { recipe, pushRecipe, setRecipeRating, effectiveVolumeCalibration, resetVolumeCalibration } from './useRecipe.js';
+import { openNumberPad, openRating, openAlert, openConfirm } from './useModals.js';
+import { showToast } from './useToast.js';
 import { useDragDial, DIAL_PX_PER_STEP } from './useDragDial.js';
 import { dispTemp, toCelsius, tempRange, tempUnitLabel } from './useUnits.js';
 
@@ -169,7 +170,28 @@ export function useRecipeDials() {
       t('virtualScale.numbers', { factor: (cal.factor || 1).toFixed(2), offset: `${offset >= 0 ? '+' : '−'}${Math.abs(offset)}` }),
       t(`virtualScale.source.${cal.source}`, { n: cal.count }, cal.count),
     ];
-    openAlert({ title: t('virtualScale.title'), message: parts.join(' ') });
+    // A calibration this recipe learned itself can be reset — after a run of
+    // off shots, or a new basket — from the same dialog: it starts over, from
+    // the profile's other recipes or 1 ml per g, until its next shot with a
+    // scale. One borrowed or never learned has nothing of its own to reset.
+    const own = cal.source === 'recipe' || cal.source === 'legacy';
+    if (!own || !recipe.id) {
+      openAlert({ title: t('virtualScale.title'), message: parts.join(' ') });
+      return;
+    }
+    openConfirm({
+      title: t('virtualScale.title'), message: parts.join(' '),
+      confirmLabel: t('virtualScale.reset'), cancelLabel: t('virtualScale.close'),
+    }).then(async (wantsReset) => {
+      if (!wantsReset) return;
+      const ok = await openConfirm({
+        title: t('virtualScale.resetTitle'), message: t('virtualScale.resetMessage'),
+        confirmLabel: t('virtualScale.reset'), danger: true,
+      });
+      if (!ok) return;
+      await resetVolumeCalibration();
+      showToast(t('virtualScale.resetDone'));
+    });
   }
 
   return {

@@ -12,7 +12,7 @@ const cancel = () => resolveConfirm(false);
       <span class="m-title">{{ confirmState.title }}</span>
       <p v-if="confirmState.message" class="m-msg">{{ confirmState.message }}</p>
       <div class="modal-actions">
-        <button v-if="!confirmState.alert" class="cancel" @click="cancel">{{ t('common.cancel') }}</button>
+        <button v-if="!confirmState.alert" class="cancel" @click="cancel">{{ confirmState.cancelLabel || t('common.cancel') }}</button>
         <button
           class="confirm"
           :class="{ danger: confirmState.danger }"

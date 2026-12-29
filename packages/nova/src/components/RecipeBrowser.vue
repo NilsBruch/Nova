@@ -269,10 +269,17 @@ function openHistoricalReview() {
 
 // Kept as one computed (rather than re-normalizing per use) since both
 // graphSeries below AND the scrub temperature lookup further down need it.
-const graphNormalized = computed(() => (graphShot.value ? NSXCore.normalizeShotData(graphShot.value) : null));
+// Without a scale, the brown weight-flow bars are estimated from the machine's
+// flow, as the live view drew them (core's estimatedWeightFlow).
+const graphNormalized = computed(() => (graphShot.value
+  ? NSXCore.estimatedWeightFlow(NSXCore.normalizeShotData(graphShot.value), volumeCalibrationForShot(graphShot.value))
+  : null));
 
 // Same shape ShotStripChart expects from the live series (useLiveShot.js) —
 // scaleRate is normalizeShotData's name for weight-flow.
+// The shown shot had no scale: its weight-flow bars are estimated (hatched).
+const graphWeightEstimated = computed(() => !!graphNormalized.value?.scaleRateEstimated);
+
 const graphSeries = computed(() => {
   const s = graphNormalized.value;
   if (!s) return { elapsed: [], pressure: [], targetPressure: [], flow: [], targetFlow: [], weightFlow: [], temperature: [] };
@@ -417,7 +424,7 @@ const stepperDetail = computed(() => {
       </div>
 
       <div class="shot-graph">
-        <ShotStripChart :series="graphSeries" mode="static" :show-targets="skinSettings.showTargets" :expert="expertGraph" axes @scrub="scrub = $event" />
+        <ShotStripChart :series="graphSeries" mode="static" :show-targets="skinSettings.showTargets" :expert="expertGraph" :weight-estimated="graphWeightEstimated" axes @scrub="scrub = $event" />
         <!-- Hold a finger on the graph to fill each label with that point's
              value — same interaction as LiveShotOverlay's own history screen.
              Temperature isn't part of the chart itself (see scrubTemp's own
@@ -427,7 +434,7 @@ const stepperDetail = computed(() => {
         <div v-if="!expertGraph" class="glabel glabel-inset">
           <i><span class="sw" style="background:#5fb8a5"></span><b v-if="scrub">{{ fmt(scrub.pressure) }}<small>bar</small></b><template v-else>{{ t('liveShot.mPressure') }}</template></i>
           <i><span class="sw" style="background:#7fa8c9"></span><b v-if="scrub">{{ fmt(scrub.flow) }}<small>ml/s</small></b><template v-else>{{ t('liveShot.mFlow') }}</template></i>
-          <i><span class="sw" style="background:#ad7648"></span><b v-if="scrub">{{ fmt(scrub.weightFlow) }}<small>g/s</small></b><template v-else>{{ t('liveShot.mWflow') }}</template></i>
+          <i><span class="sw" :class="{ hatched: graphWeightEstimated }" style="background:#ad7648"></span><b v-if="scrub">{{ fmt(scrub.weightFlow) }}<small>g/s</small></b><template v-else>{{ t(graphWeightEstimated ? 'liveShot.mWflowEst' : 'liveShot.mWflow') }}</template></i>
           <i><span class="sw" style="background:#e8846f"></span><b v-if="scrub">{{ dispTemp(scrubTemp) }}<small>{{ tempUnitLabel }}</small></b><template v-else>{{ t('liveShot.mTemp') }}</template></i>
         </div>
         <div v-if="!graphShots.length" class="browse-graph-empty">{{ t('liveShot.noShotsYet') }}</div>

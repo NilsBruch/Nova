@@ -105,11 +105,16 @@ async function onShotRecipe() {
   });
   if (ok) await updateRecipeFromShot(shot, action.recipe);
 }
+// Without a scale, the brown weight-flow bars are estimated from the machine's
+// flow exactly as the live view drew them (core's estimatedWeightFlow).
 const shotSeries = computed(() => {
-  if (!currentFullShot.value) return null;
-  return NSXCore.normalizeShotData(currentFullShot.value);
+  const full = currentFullShot.value;
+  if (!full) return null;
+  return NSXCore.estimatedWeightFlow(NSXCore.normalizeShotData(full), volumeCalibrationForShot(full));
 });
 // Same shape ShotStripChart expects from the live series (useLiveShot.js) —
+// The shown shot had no scale: its weight-flow bars are estimated (hatched).
+const historyWeightEstimated = computed(() => !!shotSeries.value?.scaleRateEstimated);
 // scaleRate is normalizeShotData's name for weight-flow.
 const historyStripSeries = computed(() => {
   const s = shotSeries.value;
@@ -296,7 +301,7 @@ async function editGrindSetting() {
         </span>
       </div>
       <div class="shot-graph">
-        <ShotStripChart :series="series" mode="scroll" :origin-ms="shotStartMs" :show-targets="skinSettings.showTargets" :expert="expertGraph" :temp-anchor="liveTempAnchor" :stopped="captureEnded" />
+        <ShotStripChart :series="series" mode="scroll" :origin-ms="shotStartMs" :show-targets="skinSettings.showTargets" :expert="expertGraph" :temp-anchor="liveTempAnchor" :stopped="captureEnded" :weight-estimated="virtualScaleActive" />
         <!-- Inside the plot, top right, rather than on a row of its own below it:
              a legend is a caption for the graph, and it was costing a full row of
              the column for three short words.
@@ -305,14 +310,14 @@ async function editGrindSetting() {
         <div v-if="!expertGraph" class="glabel glabel-inset">
           <i><span class="sw" :style="{ background: LIVE_COLORS.pressure }"></span>{{ t('liveShot.mPressure') }}</i>
           <i><span class="sw" :style="{ background: LIVE_COLORS.flow }"></span>{{ t('liveShot.mFlow') }}</i>
-          <i><span class="sw" :style="{ background: LIVE_COLORS.wflow }"></span>{{ t('liveShot.mWflow') }}</i>
+          <i><span class="sw" :class="{ hatched: virtualScaleActive }" :style="{ background: LIVE_COLORS.wflow }"></span>{{ t(virtualScaleActive ? 'liveShot.mWflowEst' : 'liveShot.mWflow') }}</i>
         </div>
       </div>
       <div class="live-metrics">
         <div class="metric"><div class="ml" :style="{ color: LIVE_COLORS.temp }">{{ t('liveShot.mTemp') }}</div><div class="mv">{{ dispTemp(last(series.temperature, 0)) }}<small>{{ tempUnitLabel }}</small></div></div>
         <div class="metric"><div class="ml" :style="{ color: LIVE_COLORS.pressure }">{{ t('liveShot.mPressure') }}</div><div class="mv">{{ last(series.pressure) }}<small>bar</small></div></div>
         <div class="metric"><div class="ml" :style="{ color: LIVE_COLORS.flow }">{{ t('liveShot.mFlow') }}</div><div class="mv">{{ last(series.flow) }}<small>ml/s</small></div></div>
-        <div class="metric"><div class="ml" :style="{ color: LIVE_COLORS.wflow }">{{ t('liveShot.mWflow') }}</div><div class="mv">{{ last(series.weightFlow) }}<small>g/s</small></div></div>
+        <div class="metric"><div class="ml" :style="{ color: LIVE_COLORS.wflow }">{{ t(virtualScaleActive ? 'liveShot.mWflowEst' : 'liveShot.mWflow') }}</div><div class="mv">{{ last(series.weightFlow) }}<small>g/s</small></div></div>
         <div class="metric"><div class="ml">{{ t('liveShot.mTime') }}</div><div class="mv">{{ liveElapsedLabel }}</div></div>
       </div>
       <div class="live-bottom">
@@ -362,7 +367,7 @@ async function editGrindSetting() {
 
       <template v-if="currentShot">
         <div class="shot-graph">
-          <ShotStripChart :series="historyStripSeries" mode="static" :show-targets="skinSettings.showTargets" :expert="expertGraph" @scrub="scrub = $event" />
+          <ShotStripChart :series="historyStripSeries" mode="static" :show-targets="skinSettings.showTargets" :expert="expertGraph" :weight-estimated="historyWeightEstimated" @scrub="scrub = $event" />
           <!-- No temperature swatch: the strip chart doesn't plot temp, matching
                the live view exactly (see the request that spawned this). Holding a
                finger on the graph fills each label with that point's value. -->
@@ -371,7 +376,7 @@ async function editGrindSetting() {
                  page (RecipeBrowser) — the swatch identifies the series. -->
             <i><span class="sw" :style="{ background: LIVE_COLORS.pressure }"></span><b v-if="scrub">{{ fmt(scrub.pressure) }}<small>bar</small></b><template v-else>{{ t('liveShot.mPressure') }}</template></i>
             <i><span class="sw" :style="{ background: LIVE_COLORS.flow }"></span><b v-if="scrub">{{ fmt(scrub.flow) }}<small>ml/s</small></b><template v-else>{{ t('liveShot.mFlow') }}</template></i>
-            <i><span class="sw" :style="{ background: LIVE_COLORS.wflow }"></span><b v-if="scrub">{{ fmt(scrub.weightFlow) }}<small>g/s</small></b><template v-else>{{ t('liveShot.mWflow') }}</template></i>
+            <i><span class="sw" :class="{ hatched: historyWeightEstimated }" :style="{ background: LIVE_COLORS.wflow }"></span><b v-if="scrub">{{ fmt(scrub.weightFlow) }}<small>g/s</small></b><template v-else>{{ t(historyWeightEstimated ? 'liveShot.mWflowEst' : 'liveShot.mWflow') }}</template></i>
           </div>
         </div>
         <div class="shot-metrics">
@@ -382,7 +387,7 @@ async function editGrindSetting() {
             <div class="ml">{{ t('liveShot.mIn') }}</div><div class="mv">{{ fmtWeight(actualDose) }}<small>g</small></div>
           </button>
           <button class="metric as-btn" @click="editActualYield">
-            <div class="ml">{{ t('liveShot.mOut') }}</div><div class="mv">{{ fmtWeight(actualYield.value) }}<small>{{ actualYield.unit }}{{ actualYield.estimated ? '*' : '' }}</small></div>
+            <div class="ml">{{ t('liveShot.mOut') }}</div><div class="mv">{{ actualYield.estimated && actualYield.value != null ? '~' : '' }}{{ fmtWeight(actualYield.value) }}<small>{{ actualYield.unit }}</small></div>
           </button>
           <div class="metric"><div class="ml">{{ t('liveShot.mRatio') }}</div><div class="mv">{{ ratioLabel }}</div></div>
           <div class="metric"><div class="ml">{{ t('liveShot.mTime') }}</div><div class="mv">{{ durationLabel }}<small>s</small></div></div>

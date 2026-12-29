@@ -106,7 +106,7 @@ const actualYield = computed(() =>
     : { value: null, unit: 'g', estimated: false }));
 const yieldLabel = computed(() => {
   const { value, unit, estimated } = actualYield.value;
-  return Number.isFinite(value) ? `${value.toFixed(1)} ${unit}${estimated ? ' *' : ''}` : null;
+  return Number.isFinite(value) ? `${estimated ? '~' : ''}${value.toFixed(1)} ${unit}` : null;
 });
 const ratioLabel = computed(() => {
   const dose = actualDose.value;

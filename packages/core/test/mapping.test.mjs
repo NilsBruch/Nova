@@ -479,3 +479,35 @@ test("rankSuggestions returns everything for an empty query, and tolerates junk"
   assert.deepEqual(NSXCore.rankSuggestions(values, null), values);
   assert.deepEqual(NSXCore.rankSuggestions(null, "a"), []);
 });
+
+/* ── Estimated weight-flow bars for a shot pulled without a scale ───────── */
+
+const noScaleSample = (t, flow, volume, substate = "pouring") => ({
+  machine: { timestamp: new Date(Date.UTC(2026, 0, 1, 0, 0, t)).toISOString(), state: { state: "espresso", substate }, flow, pressure: 9, volume },
+  scale: null,
+});
+
+test("normalizeShotData keeps each sample's counted volume", () => {
+  const n = NSXCore.normalizeShotData({ measurements: [noScaleSample(0, 2, 0), noScaleSample(1, 2, 1.5)] });
+  assert.deepEqual(n.volume, [0, 1.5]);
+});
+
+test("no scale: the bars are flow / factor once the counted volume is past the offset", () => {
+  const n = NSXCore.normalizeShotData({ measurements: [
+    noScaleSample(0, 4, 0, "preinfusion"), noScaleSample(1, 2, 2), noScaleSample(2, 2.2, 6), noScaleSample(3, 2.4, 9),
+  ] });
+  const got = NSXCore.estimatedWeightFlow(n, { factor: 1.1, offset: 5 });
+  assert.equal(got.scaleRateEstimated, true);
+  // Before the count and while still under the offset: nothing reaches the cup yet.
+  assert.deepEqual(got.scaleRate.slice(0, 2), [0, 0]);
+  assert.ok(Math.abs(got.scaleRate[2] - 2.2 / 1.1) < 1e-9);
+  assert.ok(Math.abs(got.scaleRate[3] - 2.4 / 1.1) < 1e-9);
+});
+
+test("a shot with real scale data, or nothing counted, is left alone", () => {
+  const withScale = { flow: [2, 2], scaleRate: [0, 1.8], volume: [3, 6] };
+  assert.equal(NSXCore.estimatedWeightFlow(withScale, null), withScale);
+  const nothing = { flow: [2, 2], scaleRate: [0, 0], volume: [0, 0] };
+  assert.equal(NSXCore.estimatedWeightFlow(nothing, null), nothing);
+  assert.equal(NSXCore.estimatedWeightFlow(null, null), null);
+});

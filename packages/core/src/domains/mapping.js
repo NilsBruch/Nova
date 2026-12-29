@@ -571,6 +571,10 @@
     const temperature = [];
     const targetTemperature = [];
     const scaleRate = [];
+    // The volume the machine counted toward its volume stop, per sample (ml;
+    // 0 before the profile's count-start step) — what estimatedWeightFlow
+    // turns into the "coffee out" bars of a shot pulled without a scale.
+    const volume = [];
     const substates = [];
     const rawProfileFrames = [];
 
@@ -617,6 +621,7 @@
         m.weight_flow;
 
       scaleRate.push(toFiniteNumber(rawWeightFlow, 0));
+      volume.push(toFiniteNumber(machine.volume ?? m.volume, 0));
     }
 
     const phaseMarkers = [];
@@ -644,9 +649,34 @@
       temperature,
       targetTemperature,
       scaleRate,
+      volume,
       substates,
       phaseMarkers,
     };
+  }
+
+  /**
+   * A shot pulled WITHOUT a scale has no weight-flow (`scaleRate` all zero), so
+   * its graph lost the brown "coffee out" bars the live view showed. The live
+   * view draws them from the machine's flow recast as g/s (useLiveShot.js's
+   * virtual scale): flow / factor, once the counted volume is past the
+   * calibration's offset — the model's "coffee reaches the cup". This is the
+   * same, from the stored samples: `normalized` from normalizeShotData, `cal`
+   * the volume calibration (shotVolumeCalibration).
+   *
+   * Returns `normalized` unchanged when it has real scale data or no counted
+   * volume; otherwise a copy with estimated `scaleRate` and
+   * `scaleRateEstimated: true`.
+   */
+  function estimatedWeightFlow(normalized, cal = null) {
+    if (!normalized || !Array.isArray(normalized.flow)) return normalized;
+    const real = Array.isArray(normalized.scaleRate) && normalized.scaleRate.some((v) => v > 0);
+    const vols = Array.isArray(normalized.volume) ? normalized.volume : [];
+    if (real || !vols.some((v) => v > 0)) return normalized;
+    const factor = Number(cal?.factor) > 0 ? Number(cal.factor) : 1;
+    const scaleRate = normalized.flow.map((f, i) =>
+      (yieldForVolume(vols[i] ?? 0, cal) > 0 ? Math.max(0, Number(f) || 0) / factor : 0));
+    return { ...normalized, scaleRate, scaleRateEstimated: true };
   }
 
   function getShotDurationSeconds(fullShot) {
@@ -1333,6 +1363,7 @@
     recipeEntryFromShot,
     recipeSettingsFromShot,
     normalizeShotData,
+    estimatedWeightFlow,
     getShotDurationSeconds,
     buildShotSparkline,
     buildShotDiffData,

@@ -331,6 +331,8 @@ export default {
     mPressure: 'Pressure',
     mFlow: 'Flow',
     mWflow: 'Weight flow',
+    // The same bars estimated from the machine's flow (no scale) — hatched.
+    mWflowEst: 'Estimated weight flow',
     // The expert graph's legend chip that shows/hides every target curve.
     goals: 'Goals',
     mTime: 'Time',

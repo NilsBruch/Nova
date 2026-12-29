@@ -91,6 +91,10 @@ const props = defineProps({
   // Scroll mode: the shot is over. The viewport stops where it was instead of
   // scrolling on into time where nothing more will arrive.
   stopped: { type: Boolean, default: false },
+  // The weight-flow is an ESTIMATE from the machine's flow (no scale — the
+  // live virtual scale, or core's estimatedWeightFlow on a stored shot): its
+  // bars are hatched rather than solid, and the legend says so.
+  weightEstimated: { type: Boolean, default: false },
 });
 
 // The viewport's right edge at the moment `stopped` came on, in shot-elapsed
@@ -174,7 +178,30 @@ const ALL_LEGEND = [
   // would not unwrap in the template anyway.
   { key: 'temperature', color: X_COLORS.temperature, label: 'liveShot.mTemp', unit: '' },
 ];
-const LEGEND = computed(() => ALL_LEGEND.filter((s) => !props.omit.includes(s.key)));
+const LEGEND = computed(() => ALL_LEGEND
+  .filter((s) => !props.omit.includes(s.key))
+  .map((s) => (s.key === 'weight' && props.weightEstimated ? { ...s, label: 'liveShot.mWflowEst' } : s)));
+
+// The hatch for estimated weight-flow bars: diagonal stripes of the bar's
+// colour over a faint wash of it, as a repeating canvas pattern (made once).
+let _hatch = null;
+function weightHatch(ctx) {
+  if (_hatch) return _hatch;
+  const tile = document.createElement('canvas');
+  tile.width = 6; tile.height = 6;
+  const c = tile.getContext('2d');
+  c.fillStyle = 'rgba(173, 118, 72, 0.28)'; // COLORS.weight, faint
+  c.fillRect(0, 0, 6, 6);
+  c.strokeStyle = COLORS.weight;
+  c.lineWidth = 1.6;
+  c.beginPath();
+  c.moveTo(-1, 7); c.lineTo(7, -1); // the diagonal, and its wrap-around
+  c.moveTo(-1, 1); c.lineTo(1, -1);
+  c.moveTo(5, 7); c.lineTo(7, 5);
+  c.stroke();
+  _hatch = ctx.createPattern(tile, 'repeat');
+  return _hatch;
+}
 
 /** The scrubbed sample's value per legend entry, so the expert legend doubles
  *  as the readout the caller's own caption gives in normal mode. */
@@ -465,7 +492,7 @@ function drawNormal(g, gridColor, windowStart, w, h) {
       ctx.fillRect(x0, yFor(flow), bw, floor - yFor(flow));
     }
     if (wflow > 0.02) {
-      ctx.fillStyle = COLORS.weight;
+      ctx.fillStyle = props.weightEstimated ? weightHatch(ctx) : COLORS.weight;
       ctx.fillRect(x0, yFor(wflow), bw, floor - yFor(wflow));
     }
     if (props.showTargets && goal > 0.02) {

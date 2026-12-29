@@ -67,7 +67,8 @@ const yieldText = computed(() => {
   const d = dose.value?.toFixed(1) ?? '—';
   const m = metrics.value;
   if (!m) return `${d}g`;
-  return `${d}g → ${m.yield?.toFixed(1) ?? '—'}${m.yieldUnit}${m.estimated ? '*' : ''}`;
+  // "~" before an estimate, as under the coffee page's shot stepper.
+  return `${d}g → ${m.estimated && m.yield != null ? '~' : ''}${m.yield?.toFixed(1) ?? '—'}${m.yieldUnit}`;
 });
 </script>
 

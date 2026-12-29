@@ -800,7 +800,15 @@
    * machine's own volume snapshot (ml, no scale needed), then the last
    * nonzero scale-weight sample, then a virtual-scale-estimated yield.
    */
-  function resolveActualYield(fullShot) {
+  /**
+   * `cal` (optional): the volume calibration to turn a counted volume into
+   * grams for the LAST fallback — see shotVolumeCalibration. A shot pulled
+   * with no scale, and with no estimate saved after it (Nova wasn't following
+   * it, or stop-at-weight was off), carries no weight anywhere; its counted
+   * volume becomes an estimate here, the same one applyPostShotVirtualScale
+   * stores after a live shot, flagged `estimated` like that one.
+   */
+  function resolveActualYield(fullShot, cal = null) {
     const ann = fullShot?.annotations ?? {};
     const extras = ann.extras ?? {};
     // NSX marks a resolved yield "estimated" only when the virtualScale flag is
@@ -826,7 +834,24 @@
       }
     }
 
+    const { volume } = resolveShotVolumeAndWeight(fullShot);
+    const estimate = Number.isFinite(volume) && volume > 0 ? yieldForVolume(volume, cal) : 0;
+    if (estimate > 0) return { value: Math.round(estimate * 10) / 10, unit: "g", estimated: true };
+
     return { value: null, unit: "g", estimated: false };
+  }
+
+  /**
+   * The volume calibration to estimate a past shot's weight with: that of the
+   * library recipe the shot belongs to (findMatchingRecipe), else of the
+   * other recipes on its profile, else 1 ml per g — resolveVolumeCalibration's
+   * own fallbacks. Found from the SHOT, not from whatever recipe is loaded, so
+   * a shot reads the same estimate on every screen.
+   */
+  function shotVolumeCalibration(shot, recipes = []) {
+    const wf = mapShotToWorkflow(shot);
+    const own = findMatchingRecipe(recipes, wf);
+    return resolveVolumeCalibration(own ?? { profileTitle: wf?.profileTitle }, recipes);
   }
 
   // Why a persisted shot ended, as decided by the app's shot sequencer. This is
@@ -1267,6 +1292,7 @@
     updateVolumeCalibration,
     resolveVolumeCalibration,
     volumeForYield,
+    shotVolumeCalibration,
     yieldForVolume,
     getBatchAge,
   });

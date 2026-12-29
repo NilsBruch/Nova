@@ -20,7 +20,7 @@
 import { computed, onMounted, ref, watch, onBeforeUnmount, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { loadRecipeChecked } from '../composables/useBeanActions.js';
-import { RECIPE_RATING, recipe, refreshRecipes, selectRecipe, schedulePushForRecipe, deleteRecipe, currentRecipeShots, loadRecipeShots, recipeShotsKey } from '../composables/useRecipe.js';
+import { RECIPE_RATING, recipe, refreshRecipes, selectRecipe, schedulePushForRecipe, deleteRecipe, volumeCalibrationForShot, currentRecipeShots, loadRecipeShots, recipeShotsKey } from '../composables/useRecipe.js';
 import { openHistoryAt } from '../composables/useLiveShot.js';
 import { shots, loadShots, formatDateParts, recipeCoffeeName, recipeRoasterName } from '../composables/useCore.js';
 import { skinSettings } from '../composables/useSettings.js';
@@ -294,7 +294,7 @@ const stepperDetail = computed(() => {
   if (wf.grinderSetting && wf.grinderSetting !== '—') parts.push(`⚙ ${wf.grinderSetting}`);
 
   const dose = NSXCore.resolveActualDose(graphShot.value);
-  const yieldInfo = NSXCore.resolveActualYield(graphShot.value);
+  const yieldInfo = NSXCore.resolveActualYield(graphShot.value, volumeCalibrationForShot(graphShot.value));
   if (dose != null || yieldInfo?.value != null) {
     const doseStr = dose != null ? `${dose.toFixed(1)}g` : '—';
     const yieldStr = yieldInfo?.value != null ? `${yieldInfo.estimated ? '~' : ''}${yieldInfo.value.toFixed(1)}${yieldInfo.unit}` : '—';

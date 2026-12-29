@@ -6,7 +6,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { beans, shots, loadShots, shotsFromResponse, boot, grinders, formatGrinderLabel, batchBeanVersion } from './useCore.js';
 import { fmtTemp } from './useUnits.js';
-import { recipe, recipes, refreshRecipes, selectRecipe, beanForRecipe, recipeParked, recipesUsingBean } from './useRecipe.js';
+import { recipe, recipes, refreshRecipes, selectRecipe, beanForRecipe, recipeParked, recipesUsingBean, volumeCalibrationForShot } from './useRecipe.js';
 
 const { NSXApi, NSXCore } = window;
 
@@ -394,7 +394,7 @@ let _metricsActive = 0;
 const METRICS_CONCURRENCY = 6;
 
 function _computeMetrics(full) {
-  const y = NSXCore.resolveActualYield(full);
+  const y = NSXCore.resolveActualYield(full, volumeCalibrationForShot(full));
   const dose = NSXCore.resolveActualDose(full);
   const ratio = dose && y.value ? NSXCore.calcRatio(dose, y.value) : '—';
   return {

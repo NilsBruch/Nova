@@ -2,7 +2,7 @@
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { phase, savingShot, captureEnded, series, historyShots, historyIndex, currentFullShot, shotStartMs, skipStep, closeHistory, olderShot, newerShot, rateShot, setActualDose, setActualYield, grindSetting, setGrindSetting, deleteCurrentShot, virtualScaleActive, liveVirtualWeight, displayFrame } from '../composables/useLiveShot.js';
-import { recipe, recipes } from '../composables/useRecipe.js';
+import { recipe, recipes, volumeCalibrationForShot } from '../composables/useRecipe.js';
 import { shotRecipeSources, saveShotAsRecipe, updateRecipeFromShot } from '../composables/useRecipeSuggestions.js';
 import { skinSettings } from '../composables/useSettings.js';
 import { machine, currentWorkflow, formatMediumDate, batchBeanVersion } from '../composables/useCore.js';
@@ -141,7 +141,9 @@ const durationLabel = computed(() => {
 // own shot review has. Ratio is actual-output ÷ that dose, not the two
 // planned recipe targets.
 const actualDose = computed(() => (currentFullShot.value ? NSXCore.resolveActualDose(currentFullShot.value) : null));
-const actualYield = computed(() => (currentFullShot.value ? NSXCore.resolveActualYield(currentFullShot.value) : { value: null, unit: 'g', estimated: false }));
+const actualYield = computed(() => (currentFullShot.value
+  ? NSXCore.resolveActualYield(currentFullShot.value, volumeCalibrationForShot(currentFullShot.value))
+  : { value: null, unit: 'g', estimated: false }));
 // resolveActualDose/resolveActualYield pass through raw scale/volume samples,
 // which can carry far more precision than the scale actually offers — display
 // never shows more than 0.1g, whatever the source data's precision was.

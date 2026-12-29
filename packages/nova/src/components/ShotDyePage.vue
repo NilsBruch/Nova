@@ -38,7 +38,7 @@ import { openTextField, openNumberPad, openChooser, openMultiChooser, openRating
 // build; the style (colour, size, stroke) comes from .dye-head in app.css.
 import { PaperBag, Coffee, LensConcave, Users } from '@lucide/vue';
 import { shotMatchesBean } from '../composables/useDiary.js';
-import { dyeNamesUsed } from '../composables/useRecipe.js';
+import { dyeNamesUsed, volumeCalibrationForShot } from '../composables/useRecipe.js';
 import StarRating from './StarRating.vue';
 import BeanChooser from './BeanChooser.vue';
 import BatchPicker from './BatchPicker.vue';
@@ -101,7 +101,9 @@ const durationLabel = computed(() => {
   return secs != null ? `${Math.round(secs)} s` : null;
 });
 const actualYield = computed(() =>
-  (currentFullShot.value ? NSXCore.resolveActualYield(currentFullShot.value) : { value: null, unit: 'g', estimated: false }));
+  (currentFullShot.value
+    ? NSXCore.resolveActualYield(currentFullShot.value, volumeCalibrationForShot(currentFullShot.value))
+    : { value: null, unit: 'g', estimated: false }));
 const yieldLabel = computed(() => {
   const { value, unit, estimated } = actualYield.value;
   return Number.isFinite(value) ? `${value.toFixed(1)} ${unit}${estimated ? ' *' : ''}` : null;

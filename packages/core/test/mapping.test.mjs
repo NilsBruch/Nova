@@ -140,6 +140,35 @@ test("resolveActualYield falls back to a virtual-scale estimate, flagged as esti
   assert.deepEqual(NSXCore.resolveActualYield(fullShot), { value: 33, unit: "g", estimated: true });
 });
 
+test("with no scale and no saved estimate, the counted volume becomes an estimate", () => {
+  // A shot Nova didn't follow live: no annotation, no snapshot, no scale.
+  const fullShot = { measurements: [{ scale: null, volume: 2 }, { scale: null, volume: 7.42 }] };
+  assert.deepEqual(NSXCore.resolveActualYield(fullShot), { value: 7.4, unit: "g", estimated: true });
+  // Through the recipe's calibration when given: (volume - offset) / factor.
+  assert.deepEqual(NSXCore.resolveActualYield({ measurements: [{ volume: 44 }] }, { factor: 1.1, offset: 0 }),
+    { value: 40, unit: "g", estimated: true });
+  assert.deepEqual(NSXCore.resolveActualYield({ measurements: [{ volume: 44 }] }, { factor: 1, offset: 6 }),
+    { value: 38, unit: "g", estimated: true });
+});
+
+test("a real scale weight always wins over the volume estimate", () => {
+  const fullShot = { measurements: [{ scale: { weight: 31 }, volume: 40 }, { scale: null, volume: 44 }] };
+  assert.deepEqual(NSXCore.resolveActualYield(fullShot), { value: 31, unit: "g", estimated: false });
+});
+
+test("a past shot is estimated with its own recipe's calibration, else 1 ml per g", () => {
+  const recipes = [{
+    id: "r1", coffeeRoaster: "Mokuska", coffeeName: "Brazil Gold", grinderModel: "Niche", profileTitle: "Adaptive v2",
+    volumeCalibration: { factor: 1.2, offset: 4, samples: [1.2], offsets: [4] },
+  }];
+  const shot = { workflow: { profile: { title: "Adaptive v2" }, context: { coffeeRoaster: "Mokuska", coffeeName: "Brazil Gold", grinderModel: "Niche" } } };
+  const cal = NSXCore.shotVolumeCalibration(shot, recipes);
+  assert.equal(cal.factor, 1.2);
+  assert.equal(cal.offset, 4);
+  const none = NSXCore.shotVolumeCalibration({ workflow: { profile: { title: "Other" }, context: {} } }, recipes);
+  assert.deepEqual([none.factor, none.offset, none.source], [1, 0, "default"]);
+});
+
 test("resolveActualYield returns a null value with nothing to resolve", () => {
   assert.deepEqual(NSXCore.resolveActualYield({}), { value: null, unit: "g", estimated: false });
 });

@@ -9,7 +9,7 @@
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { machine, shots, loadShots, currentWorkflow } from './useCore.js';
-import { recipe, bumpRecipeLastUsed, saveVolumeCalibration, currentRecipeShots, loadRecipeShots, effectiveVolumeCalibration } from './useRecipe.js';
+import { recipe, bumpRecipeLastUsed, saveVolumeCalibration, currentRecipeShots, loadRecipeShots, effectiveVolumeCalibration, volumeCalibrationForShot } from './useRecipe.js';
 import { skinSettings } from './useSettings.js';
 import { flushSession } from './useCleaningSession.js';
 import { refreshHistoryIfActive } from './useDiary.js';
@@ -150,7 +150,8 @@ export async function setShotContext(patch) {
  *  shot review lets the user set (falls back to the recipe's target dose
  *  until edited). Refetches the full detail since updateShot invalidates it. */
 export async function setActualDose(doseWeight) {
-  const yieldW = currentFullShot.value ? NSXCore.resolveActualYield(currentFullShot.value)?.value : null;
+  const yieldW = currentFullShot.value
+    ? NSXCore.resolveActualYield(currentFullShot.value, volumeCalibrationForShot(currentFullShot.value))?.value : null;
   return setShotAnnotations({ actualDoseWeight: doseWeight, ...eyInStep(doseWeight, yieldW) });
 }
 

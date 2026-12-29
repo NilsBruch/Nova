@@ -121,6 +121,12 @@ export const recipes = ref([]);
  */
 export const effectiveVolumeCalibration = computed(() =>
   NSXCore.resolveVolumeCalibration(recipe, recipes.value));
+/** The calibration to estimate a past shot's weight with (no scale, no saved
+ *  estimate): its own recipe's — core's shotVolumeCalibration. Every screen
+ *  that shows a shot's yield passes this, so the shot reads the same on all. */
+export function volumeCalibrationForShot(shot) {
+  return NSXCore.shotVolumeCalibration(shot, recipes.value);
+}
 export async function refreshRecipes(force = false) {
   recipes.value = await NSXCore.loadRecipes(force);
   return recipes.value;

@@ -73,8 +73,9 @@ export const recipe = reactive({
   // origin, variety, process and notes. Cleared the moment a bean is picked
   // again (setRecipeBean).
   beanUnlinked: false,
-  // Sorted to the top of the recipe browser — see togglePinRecipe.
-  pinned: false,
+  // The favourite name this recipe carries ("Morning Coffee"), or null —
+  // favourites sort to the top of the lists. See setRecipeFavorite.
+  favorite: null,
   // The DYE plugin's fields: who pulled it, who drank it, what it was, and on
   // what kit. They ride into the pushed workflow
   // context (NSXCore.dyeContextFields / dyeExtras) so every shot pulled on
@@ -225,7 +226,9 @@ function snapshotFromCurrentRecipe(existing = {}) {
     beanId: recipe.beanId,
     beanBatchId: recipe.beanBatchId,
     beanUnlinked: recipe.beanUnlinked,
-    pinned: recipe.pinned,
+    favorite: NSXCore.normalizeFavoriteName(recipe.favorite),
+    // Pinning was replaced by favourites; drop the old flag as entries save.
+    pinned: undefined,
     // Arrays copied, not shared: the persisted snapshot must not alias the
     // live recipe's equipment list.
     dye: NSXCore.normalizeDye(recipe.dye),
@@ -749,7 +752,7 @@ export async function selectRecipe(entry, { push = true, batch = null } = {}) {
     beanId: entry.beanId ?? null,
     beanBatchId: entry.beanBatchId ?? null,
     beanUnlinked: entry.beanUnlinked === true,
-    pinned: entry.pinned === true,
+    favorite: NSXCore.recipeFavorite(entry),
     // Older entries predate the field entirely — normalise through core so a
     // recipe saved before this always reads as "nothing set".
     dye: NSXCore.normalizeDye(entry.dye),
@@ -828,7 +831,7 @@ export async function composeNewRecipe({ bean, profile, seedContext = null, batc
     beanId: bean.id ?? null,
     beanBatchId: batch?.id ?? null,
     beanUnlinked: false,
-    pinned: false,
+    favorite: null,
     roastDate: batch?.roastDate ?? null,
     volumeCalibration: { factor: 1.0, samples: [] },
     rating: 0, // a freshly composed recipe starts unrated
@@ -954,6 +957,9 @@ export async function adoptCurrentWorkflowAsRecipe() {
     }
     if (existing.volumeCalibration) recipe.volumeCalibration = existing.volumeCalibration;
     recipe.rating = Number(existing.rating) || 0;
+    // The favourite too — the gateway workflow doesn't carry it, and left at
+    // the default the next snapshot would take it off the saved recipe.
+    recipe.favorite = NSXCore.recipeFavorite(existing);
     recipe.stopAtWeight = existing.stopAtWeight !== false;
     // With the stop toggled OFF, the pushed workflow carries context.targetYield
     // 0 by protocol (buildGatewayPayload: that zero IS "no auto-stop"), so
@@ -1110,7 +1116,7 @@ export function beanForRecipe(entry) {
  *
  * Deliberately narrow: only for the fields that are plain persisted state
  * with no side effect beyond themselves (dose/grind/yield/temp/stopAtWeight/
- * rating/grinder/pinned). Roast date and bean are NOT safe to route through
+ * rating/grinder). Roast date and bean are NOT safe to route through
  * this — they resolve a real batch record via ensureRecipeBatch, which only
  * runs inside pushRecipe on the LOADED recipe, and selectRecipe ignores a raw
  * `entry.roastDate` entirely (it re-derives the date from beanBatchId on
@@ -1137,20 +1143,36 @@ export async function patchRecipeEntry(id, patch) {
 }
 
 /**
- * Pin/unpin a saved recipe. Pinned recipes sort to the top of the Coffee page's
- * recipe browser (RecipeOverlay), ahead of last-used and rating — "one I keep
- * coming back to", stated by hand rather than inferred from history.
+ * Makes library recipe `entry` the favourite `name` ("Morning Coffee") — or,
+ * with no name, no favourite any more. A name belongs to one recipe at a
+ * time, so it comes off whichever recipe had it (core's assignFavorite);
+ * asking whether to move it is the caller's job (useFavorites.js). Favourites
+ * sort to the top of the lists.
  *
- * Stored on the recipe entry rather than as a separate list of ids: it travels
- * with the recipe through the 3-way merge saveRecipes already does, so two
- * devices pinning different recipes don't clobber each other, and a deleted
- * recipe can't leave a dangling pin behind.
+ * Stored on the recipe entries, so it travels through the merge saveRecipes
+ * does; every name given is also remembered (FAVORITE_NAMES_KEY) so a later
+ * recipe can take it again from the suggestions.
  */
-export async function togglePinRecipe(entry) {
-  if (!entry?.id) return false;
-  const pinned = !entry.pinned;
-  await patchRecipeEntry(entry.id, { pinned });
-  return pinned;
+const FAVORITE_NAMES_KEY = 'nova_favorite_names';
+export async function setRecipeFavorite(entry, text) {
+  if (!entry?.id) return;
+  const name = NSXCore.normalizeFavoriteName(text);
+  const next = NSXCore.assignFavorite(recipes.value, entry.id, name);
+  recipes.value = await NSXCore.saveRecipes(next.map((r) => ({ ...r, profile: undefined })));
+  // The loaded recipe may have gained the name, or lost it to another one.
+  const loaded = recipes.value.find((r) => r.id === recipe.id);
+  if (loaded) recipe.favorite = NSXCore.recipeFavorite(loaded);
+  if (name) {
+    const used = favoriteNamesUsed();
+    NSXCore.patchStore({ [FAVORITE_NAMES_KEY]: [name, ...used].filter((v, i, a) =>
+      a.findIndex((o) => o.toLocaleLowerCase() === v.toLocaleLowerCase()) === i).slice(0, 20) });
+  }
+}
+
+/** Every favourite name given so far, newest first (FAVORITE_NAMES_KEY). */
+export function favoriteNamesUsed() {
+  const v = NSXCore.getStore()[FAVORITE_NAMES_KEY];
+  return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
 }
 
 /**

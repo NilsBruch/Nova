@@ -27,11 +27,12 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { grinders, profiles, formatGrinderLabel, singleGrinder, recipeIdentityParts, formatShortDate, recipeCoffeeName, recipeProfileTitle, recipeRoasterName } from '../../composables/useCore.js';
 import {
-  recipe, recipes, pushRecipe, deleteRecipe, togglePinRecipe, patchRecipeEntry,
+  recipe, recipes, pushRecipe, deleteRecipe, setRecipeFavorite, patchRecipeEntry,
   RECIPE_RATING, setRoastDate, setRecipeRating, setRecipeBean, setRecipeGrinder, roastAge, beanForRecipe,
 } from '../../composables/useRecipe.js';
 import { openNumberPad, openRating, openChooser, openConfirm } from '../../composables/useModals.js';
 import { skinSettings } from '../../composables/useSettings.js';
+import { editFavorite } from '../../composables/useFavorites.js';
 import BatchPicker from '../BatchPicker.vue';
 import BeanChooser from '../BeanChooser.vue';
 import ProfilePicker from '../ProfilePicker.vue';
@@ -186,8 +187,13 @@ const profileSvg = computed(() => (selectedProfile.value
   })
   : ''));
 
-async function pin() {
-  await togglePinRecipe(libraryEntry.value);
+// Favourite: add or rename (useFavorites.js asks for the name); remove below.
+const favoriteName = computed(() => window.NSXCore.recipeFavorite(libraryEntry.value));
+async function favorite() {
+  await editFavorite(libraryEntry.value);
+}
+async function unfavorite() {
+  await setRecipeFavorite(libraryEntry.value, null);
 }
 async function removeThis() {
   const ok = await openConfirm({
@@ -314,7 +320,8 @@ async function removeThis() {
            them by finishing the page, which is the right amount of effort for
            the only destructive thing here. -->
       <div class="phone-detail-footer">
-        <button class="btn" @click="pin">{{ libraryEntry.pinned ? t('diary.unpin') : t('diary.pin') }}</button>
+        <button class="btn" @click="favorite">{{ favoriteName ? t('favorite.rename') : t('favorite.add') }}</button>
+        <button v-if="favoriteName" class="btn" @click="unfavorite">{{ t('favorite.remove') }}</button>
         <button class="btn danger" @click="removeThis">{{ t('common.delete') }}</button>
       </div>
     </div>

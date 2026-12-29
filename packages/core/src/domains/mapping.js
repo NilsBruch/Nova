@@ -322,6 +322,68 @@
   function getRecipeIdentityKey(workflow) {
     return `${beanIdOf(workflow) || getWorkflowKey(workflow)}||${getWorkflowKey(workflow)}||${workflow?.grinderId || ""}`;
   }
+  /**
+   * FAVOURITES — a NAME ("Morning Coffee") a recipe can carry, so the coffee
+   * page offers it as one button for someone who rarely uses the machine.
+   *
+   * A favourite is a ROLE, not a recipe: a recipe is bean + grinder + profile,
+   * so a new bean is a new recipe, and "Morning Coffee" moves on to it. That's
+   * why one name belongs to ONE recipe at a time (assignFavorite takes it off
+   * any other), and why the names used before are offered again
+   * (favoriteSuggestions) instead of being typed each time. Stored on the
+   * recipe as `favorite`; not part of its identity (isSameRecipe ignores it)
+   * and never pushed to the machine.
+   *
+   * Typed text is tidied: whitespace collapsed, trimmed, capped at
+   * FAVORITE_NAME_MAX characters; nothing left means "not a favourite" (null).
+   * Names compare case-insensitively.
+   */
+  const FAVORITE_NAME_MAX = 40;
+  function normalizeFavoriteName(text) {
+    const s = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, FAVORITE_NAME_MAX).trim();
+    return s || null;
+  }
+  /** A recipe's favourite name, or null when it isn't one. */
+  function recipeFavorite(entry) {
+    return normalizeFavoriteName(entry?.favorite);
+  }
+  const sameFavoriteName = (a, b) => !!a && !!b && a.toLocaleLowerCase() === b.toLocaleLowerCase();
+  /** The recipe that already carries `name` (other than `exceptId`), or null. */
+  function favoriteHolder(recipes, name, exceptId = null) {
+    const n = normalizeFavoriteName(name);
+    if (!n) return null;
+    return (recipes || []).find((r) => r && r.id !== exceptId && sameFavoriteName(recipeFavorite(r), n)) ?? null;
+  }
+  /**
+   * The recipe list with recipe `id` carrying favourite `name` (null removes
+   * it) — and the same name taken off whichever other recipe had it. Returns
+   * a new array; entries it doesn't change are the same objects.
+   */
+  function assignFavorite(recipes, id, name) {
+    const n = normalizeFavoriteName(name);
+    return (recipes || []).map((r) => {
+      if (!r) return r;
+      if (r.id === id) return recipeFavorite(r) === n ? r : { ...r, favorite: n };
+      if (n && sameFavoriteName(recipeFavorite(r), n)) return { ...r, favorite: null };
+      return r;
+    });
+  }
+  /**
+   * The names to offer when making a favourite: the ones in use now, then
+   * the ones used before (`history`, newest first) — each once, in the
+   * spelling first met.
+   */
+  function favoriteSuggestions(recipes, history = []) {
+    const out = [];
+    const add = (v) => {
+      const n = normalizeFavoriteName(v);
+      if (n && !out.some((o) => sameFavoriteName(o, n))) out.push(n);
+    };
+    for (const r of recipes || []) add(recipeFavorite(r));
+    for (const h of Array.isArray(history) ? history : []) add(h);
+    return out;
+  }
+
   /** The library recipe with this identity (isSameRecipe), or null.
    *  `exceptId` skips one entry — the recipe being edited itself. */
   function findMatchingRecipe(recipes, workflow, exceptId = null) {
@@ -389,7 +451,7 @@
       selectedProfileId: profileId,
       beanId,
       beanBatchId: ctx.beanBatchId ?? null,
-      pinned: false,
+      favorite: null,
       rating: 0,
       lastUsed: Date.parse(shot?.timestamp || 0) || Date.now(),
     };
@@ -1181,6 +1243,11 @@
     isSameRecipe,
     getRecipeIdentityKey,
     findMatchingRecipe,
+    normalizeFavoriteName,
+    recipeFavorite,
+    favoriteHolder,
+    assignFavorite,
+    favoriteSuggestions,
     recipeCandidatesFromShots,
     recipeEntryFromShot,
     recipeSettingsFromShot,

@@ -24,7 +24,8 @@ import { RECIPE_RATING, recipe, refreshRecipes, selectRecipe, schedulePushForRec
 import { openHistoryAt } from '../composables/useLiveShot.js';
 import { shots, loadShots, formatDateParts, recipeCoffeeName, recipeRoasterName } from '../composables/useCore.js';
 import { skinSettings } from '../composables/useSettings.js';
-import { openConfirm } from '../composables/useModals.js';
+import { openConfirm, openChooser } from '../composables/useModals.js';
+import { favoriteMenuOptions, handleFavoriteChoice } from '../composables/useFavorites.js';
 import { useLongPress } from '../composables/useLongPress.js';
 import { useRecipeList } from '../composables/useRecipeList.js';
 import { formatClock } from '../utils/clock.js';
@@ -80,6 +81,58 @@ onMounted(() => {
 onBeforeUnmount(() => resizeObs?.disconnect());
 watch(listedRecipes, () => nextTick(updateMoreBelow));
 
+/**
+ * Reshuffle animation: when the order changes (a pin or unpin, a shot moving
+ * a recipe up), each card slides from where it was to where it now is,
+ * instead of the list jumping. A FLIP done by hand rather than Vue's
+ * TransitionGroup: the list sits under a CSS zoom (.rp-list-scroll), and
+ * TransitionGroup measures on screen but moves in the zoomed units, so every
+ * slide would start 10% off. offsetTop is in the cards' own units, the same
+ * ones the transform moves in (.rp-list-scroll is their offsetParent).
+ * Off with reduced motion.
+ */
+/** The favourites are a section of their own at the top of the list (their
+ *  labels need room the other cards don't): the first card after them opens
+ *  the rest of the list with a little more space and a divider. */
+function startsAfterFavorites(i) {
+  const list = listedRecipes.value;
+  return i > 0 && !!NSXCore.recipeFavorite(list[i - 1]) && !NSXCore.recipeFavorite(list[i]);
+}
+
+const cardEls = new Map(); // recipe id -> card element
+function cardRef(id, comp) {
+  const el = comp?.$el;
+  if (el) cardEls.set(id, el);
+  else cardEls.delete(id);
+}
+const listOrder = () => listedRecipes.value.map((r) => r.id).join('|');
+let tops = null;
+watch(listOrder, () => {
+  tops = new Map([...cardEls].map(([id, el]) => [id, el.offsetTop]));
+}, { flush: 'pre' });
+watch(listOrder, () => {
+  const before = tops;
+  tops = null;
+  if (!before || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const moved = [];
+  for (const [id, el] of cardEls) {
+    const was = before.get(id);
+    if (was == null) continue;
+    const dy = was - el.offsetTop;
+    if (Math.abs(dy) < 1) continue;
+    el.style.transition = 'none';
+    el.style.transform = `translateY(${dy}px)`;
+    moved.push(el);
+  }
+  if (!moved.length) return;
+  void scrollEl.value?.offsetHeight; // commit the start positions before animating
+  for (const el of moved) {
+    el.style.transition = 'transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1)';
+    el.style.transform = '';
+    el.addEventListener('transitionend', () => { el.style.transition = ''; }, { once: true });
+  }
+}, { flush: 'post' });
+
 async function pick(entry) {
   if (isCurrent(entry)) return;
   if (!(await loadRecipeChecked(entry, { push: false }))) return;
@@ -87,11 +140,21 @@ async function pick(entry) {
 }
 
 /**
- * Press-and-hold on a card is Delete, straight to its confirm — no menu. The
- * menu's other entries all have a better home now: change bean/grinder/
- * profile on the Edit Recipe page (RecipeDyeModal), edit a profile in
- * Settings, and the list's own order (open bags first) replaced pinning.
+ * Press-and-hold on a card opens the same menu as the phone's recipe list
+ * (RecipesTab.vue): Pin to the top / Unpin, then Delete (which still asks).
+ * Pinning is how a favourite — "Morning Coffee" for someone who rarely uses
+ * the machine — stays the first card, whatever was brewed since. Everything
+ * else about a recipe lives on the Edit Recipe page (RecipeDyeModal).
  */
+async function openCardMenu(entry) {
+  const choice = await openChooser({
+    title: NSXCore.recipeFavorite(entry) || `${recipeRoasterName(entry)} – ${recipeCoffeeName(entry)}`,
+    options: [...favoriteMenuOptions(entry), ['delete', t('common.delete')]],
+  });
+  if (await handleFavoriteChoice(choice, entry)) return;
+  if (choice === 'delete') await confirmDeleteRecipe(entry);
+}
+
 async function confirmDeleteRecipe(entry) {
   const ok = await openConfirm({
     title: t('diary.deleteRecipeConfirm'),
@@ -102,7 +165,7 @@ async function confirmDeleteRecipe(entry) {
   if (ok) await deleteRecipe(entry.id);
 }
 
-const cardPress = useLongPress({ tap: pick, hold: confirmDeleteRecipe });
+const cardPress = useLongPress({ tap: pick, hold: openCardMenu });
 
 // ── This recipe's shots, newest-first — independent of useLiveShot.js ──
 // The expert plot brings its own legend (toggles, not a caption), so the
@@ -263,11 +326,12 @@ const stepperDetail = computed(() => {
       <div class="rp-list" :class="{ 'more-below': moreBelow }">
         <div ref="scrollEl" class="rp-list-scroll" @scroll.passive="updateMoreBelow">
           <RecipeCard
-            v-for="entry in listedRecipes"
+            v-for="(entry, i) in listedRecipes"
             :key="entry.id"
+            :ref="(c) => cardRef(entry.id, c)"
             :entry="entry"
             :current="isCurrent(entry)"
-            :class="{ finished: isFinished(entry) }"
+            :class="{ finished: isFinished(entry), 'after-favorites': startsAfterFavorites(i) }"
             compact
             @pointerdown="cardPress.down($event, entry)"
             @pointermove="cardPress.move"

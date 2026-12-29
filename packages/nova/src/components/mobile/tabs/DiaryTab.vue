@@ -19,7 +19,8 @@ import {
   shotMetrics, ensureShotMetrics, hasMoreHistory, loadMoreHistory,
   batchRows, batchProfileGroups, enterBatch, loadBatchMap, bagRowFacts,
 } from '../../../composables/useDiary.js';
-import { togglePinRecipe, deleteRecipe } from '../../../composables/useRecipe.js';
+import { deleteRecipe } from '../../../composables/useRecipe.js';
+import { favoriteMenuOptions, handleFavoriteChoice } from '../../../composables/useFavorites.js';
 import { toggleArchiveBean, confirmAndDeleteBean, confirmAndDeleteBatch, toggleArchiveBatch, loadRecipeChecked } from '../../../composables/useBeanActions.js';
 import { openTextField, openChooser, openConfirm } from '../../../composables/useModals.js';
 import { openHistoryAt } from '../../../composables/useLiveShot.js';
@@ -122,12 +123,12 @@ async function openGroupMenu(group) {
   const saved = group.recipe;
   const options = [
     ['load', t('diary.loadRecipe')],
-    ['pin', saved.pinned ? t('diary.unpin') : t('diary.pin')],
+    ...favoriteMenuOptions(saved),
     ['delete', t('common.delete')],
   ];
   const choice = await openChooser({ title: group.title, options });
   if (choice === 'load') await loadGroupRecipe(group);
-  else if (choice === 'pin') await togglePinRecipe(saved);
+  else if (await handleFavoriteChoice(choice, saved)) return;
   else if (choice === 'delete') await removeGroupRecipe(saved);
 }
 const groupPress = useLongPress({ tap: (group) => toggleProfileExpanded(group.key), hold: openGroupMenu });

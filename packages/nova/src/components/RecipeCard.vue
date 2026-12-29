@@ -69,6 +69,8 @@ const ratio = (entry) => window.NSXCore.calcRatio(Number(entry.targetDoseWeight)
  * a rename, fields of its own, and a second app that reads it.
  */
 const kit = computed(() => recipeKitNames(props.entry));
+// The favourite name this recipe carries, or null (core's recipeFavorite).
+const favorite = computed(() => window.NSXCore.recipeFavorite(props.entry));
 
 /**
  * The ACTIVE compact card slides its kit row back and forth when the chips
@@ -120,20 +122,23 @@ function kitReleased() { kitUserUntil = performance.now() + KIT_RESUME; }
 </script>
 
 <template>
-  <div class="rp-card" :class="{ current, compact }">
+  <div class="rp-card" :class="{ current, compact, favorite: !!favorite }">
+    <!-- A favourite ("Morning Coffee") carries its name in orange and an
+         orange frame (.rp-card.favorite). In the coffee page's compact list
+         the name sits above the frame, like a slot's label; on the big cards
+         it leads inside, on a line of its own. -->
+    <div v-if="favorite" class="rp-title">
+      <span class="rp-title-text">{{ favorite }}</span>
+    </div>
     <div class="rp-head">
-      <!-- The roaster's line carries the card's markers at its right edge:
-           the pin, then the rating as one star plus the number ("4.5"). Both
-           live INSIDE the line rather than above it because .rp-head is a
-           COLUMN — a sibling would take a row of its own and make a marked
-           card taller than its neighbours. Putting the rating here instead of
+      <!-- The roaster's line carries the rating at its right edge, as one
+           star plus the number ("4.5"). It lives INSIDE the line rather than
+           above it because .rp-head is a COLUMN — a sibling would take a row
+           of its own and make a rated card taller than its neighbours. Putting the rating here instead of
            beside the coffee name gives the name the whole width back; five
            stars beside it cropped every name to a few letters. -->
       <span class="rp-roaster">
         <span class="rp-roaster-text">{{ recipeRoasterName(entry) }}</span>
-        <svg v-if="entry.pinned" class="rp-pin" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z" /><path d="M12 14v7" />
-        </svg>
         <StarRating
           v-if="RECIPE_RATING && Number(entry.rating) > 0"
           class="rp-rating"

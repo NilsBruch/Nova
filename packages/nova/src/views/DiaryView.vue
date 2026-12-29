@@ -18,7 +18,8 @@ import { useLongPress } from '../composables/useLongPress.js';
 import { vScrollEdges } from '../composables/useScrollEdges.js';
 import { confirmAndDeleteBean, confirmAndDeleteBatch, toggleArchiveBean, toggleArchiveBatch, loadRecipeChecked } from '../composables/useBeanActions.js';
 import { recipeIdentityParts, recipeCoffeeName, recipeRoasterName, formatLongDate } from '../composables/useCore.js';
-import { RECIPE_RATING, selectRecipe, deleteRecipe, togglePinRecipe } from '../composables/useRecipe.js';
+import { RECIPE_RATING, selectRecipe, deleteRecipe } from '../composables/useRecipe.js';
+import { favoriteMenuOptions, handleFavoriteChoice } from '../composables/useFavorites.js';
 import BeanEditor from '../components/BeanEditor.vue';
 import BagsPanel from '../components/BagsPanel.vue';
 import RecipePicker from '../components/RecipePicker.vue';
@@ -27,6 +28,8 @@ import StarRating from '../components/StarRating.vue';
 import { fmtTemp } from '../composables/useUnits.js';
 
 const { t } = useI18n();
+// A recipe's favourite name (core's recipeFavorite), or null — leads its row.
+const favoriteOf = (r) => window.NSXCore.recipeFavorite(r);
 const router = useRouter();
 
 
@@ -164,12 +167,12 @@ async function openGroupMenu(group) {
   const saved = group.recipe;
   const options = [
     ['load', t('diary.loadRecipe')],
-    ['pin', saved.pinned ? t('diary.unpin') : t('diary.pin')],
+    ...favoriteMenuOptions(saved),
     ['delete', t('common.delete')],
   ];
   const choice = await openChooser({ title: group.title, options });
   if (choice === 'load') await goToRecipe(group);
-  else if (choice === 'pin') await togglePinRecipe(saved);
+  else if (await handleFavoriteChoice(choice, saved)) return;
   else if (choice === 'delete') await removeRecipe(saved);
 }
 
@@ -387,6 +390,8 @@ watch(
               <!-- Same dot-separated identity as the Coffee page's title bar
                    (shared via recipeIdentityParts), so a recipe reads the same
                    in the list as it does once loaded. -->
+              <!-- A favourite leads with its name, above the identity. -->
+              <span v-if="favoriteOf(row.recipe)" class="recipe-row-name">{{ favoriteOf(row.recipe) }}</span>
               <span class="recipe-row-id">
                 <template v-for="(part, i) in recipeIdentityParts(row.recipe)" :key="i">
                   <span v-if="i > 0" class="dot">•</span>{{ part }}
@@ -481,9 +486,7 @@ watch(
                   >
                     <span class="rmeta bag-inline">
                       <span class="row-title bag-title">
-                        <svg v-if="savedRecipeForGroup(group)?.pinned" class="rp-pin" viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z" /><path d="M12 14v7" />
-                        </svg>
+                        <span v-if="favoriteOf(savedRecipeForGroup(group))" class="recipe-row-fav">{{ favoriteOf(savedRecipeForGroup(group)) }}</span>
                         {{ group.title }}
                       </span>
                       <span class="rsub bag-facts">{{ bagRowFacts(group) }}</span>

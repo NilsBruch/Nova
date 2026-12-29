@@ -33,7 +33,8 @@ import {
   diaryState, recipeRows, ensureDiaryLoaded, cycleSort, finishedBeanIds,
 } from '../../../composables/useDiary.js';
 import { loadRecipeChecked } from '../../../composables/useBeanActions.js';
-import { RECIPE_RATING, recipe, selectRecipe, togglePinRecipe, deleteRecipe, beanForRecipe, recipeParked } from '../../../composables/useRecipe.js';
+import { RECIPE_RATING, recipe, selectRecipe, deleteRecipe, beanForRecipe, recipeParked } from '../../../composables/useRecipe.js';
+import { favoriteMenuOptions, handleFavoriteChoice } from '../../../composables/useFavorites.js';
 import { recipeIdentityParts, recipeCoffeeName, recipeRoasterName } from '../../../composables/useCore.js';
 import { openTextField, openChooser, openConfirm } from '../../../composables/useModals.js';
 import { useLongPress } from '../../../composables/useLongPress.js';
@@ -45,6 +46,8 @@ import StarRating from '../../StarRating.vue';
 import { fmtTemp } from '../../../composables/useUnits.js';
 
 const { t } = useI18n();
+// A recipe's favourite name (core's recipeFavorite), or null — leads its row.
+const favoriteOf = (r) => window.NSXCore.recipeFavorite(r);
 
 // Fires once per kept-alive instance (see MobileShell.vue) — repeat
 // activations reuse the same module-level `recipes`/`shots` state (see
@@ -82,12 +85,12 @@ async function openRowMenu(row) {
     title: recipeIdentityParts(row.recipe).join(' • '),
     options: [
       ['load', t('diary.loadRecipe')],
-      ['pin', row.recipe.pinned ? t('diary.unpin') : t('diary.pin')],
+      ...favoriteMenuOptions(row.recipe),
       ['delete', t('common.delete')],
     ],
   });
   if (choice === 'load') await loadRow(row);
-  else if (choice === 'pin') await togglePinRecipe(row.recipe);
+  else if (await handleFavoriteChoice(choice, row.recipe)) return;
   else if (choice === 'delete') await removeRow(row);
 }
 
@@ -166,6 +169,8 @@ const orderedRows = computed(() => [
         @pointerleave="press.cancel"
       >
         <span class="rmeta">
+          <!-- A favourite leads with its name, above the identity. -->
+          <span v-if="favoriteOf(row.recipe)" class="recipe-row-name">{{ favoriteOf(row.recipe) }}</span>
           <span class="phone-identity-stack">
             <!-- Roaster and bean are one identity (the coffee) and share this
                  line's weight; only grinder/profile beyond them step down to

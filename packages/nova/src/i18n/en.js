@@ -446,8 +446,6 @@ export default {
     loadMore: 'Load {n} more shots',
     loading: 'Loading…',
     loadRecipe: 'Load Recipe',
-    pin: 'Pin to the top',
-    unpin: 'Unpin',
     expandProfile: 'Show shots for this profile',
     editBean: 'Edit bean',
     newBean: 'New bean',
@@ -635,6 +633,17 @@ export default {
     created: 'Created {n} recipe | Created {n} recipes',
     settingName: 'Recipes from past shots',
     settingSub: 'Create recipes for coffees you brewed but never saved',
+  },
+  // Favourites — a name a recipe carries, set from any recipe's hold menu
+  // (useFavorites.js).
+  favorite: {
+    add: 'Add as favourite…',
+    rename: 'Rename favourite…',
+    remove: 'Remove favourite',
+    nameTitle: 'Favourite name',
+    namePlaceholder: 'e.g. Morning Coffee',
+    moveTitle: '“{name}” is already a favourite. Move it here?',
+    move: 'Move',
   },
   recipeDye: {
     // The button on the coffee page, left of Rate. "Edit": the page is where

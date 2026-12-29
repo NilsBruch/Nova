@@ -57,10 +57,11 @@ export function useRecipeList() {
         ((Number(b.rating) || 0) - (Number(a.rating) || 0)) || (pos.get(a) - pos.get(b))
       );
     })();
-    // Pinned first, in whatever order the active sort gave them — a partition,
-    // not another sort key, so pinning never reshuffles anything among itself and
-    // the sort button still visibly does what it says within each half.
-    return [...sorted.filter((r) => r.pinned), ...sorted.filter((r) => !r.pinned)];
+    // Favourites first, in whatever order the active sort gave them — a
+    // partition, not another sort key, so a favourite never reshuffles anything
+    // among the others and the sort still does what it says within each half.
+    const isFav = (r) => !!window.NSXCore.recipeFavorite(r);
+    return [...sorted.filter(isFav), ...sorted.filter((r) => !isFav(r))];
   });
 
   /**
@@ -78,8 +79,8 @@ export function useRecipeList() {
   const isFinished = (entry) => finishedBeanIds.value.has(beanForRecipe(entry)?.id);
 
   // Faded (finished) recipes always go behind the active ones — another
-  // partition like the pinned one in sortedRecipes, so each half keeps the
-  // active sort's order (a pinned finished recipe leads the finished half).
+  // partition like the favourites one in sortedRecipes, so each half keeps the
+  // active sort's order (a finished favourite leads the finished half).
   const listedRecipes = computed(() => {
     const listed = sortedRecipes.value.filter((entry) => isCurrent(entry) || !beanForRecipe(entry)?.archived);
     return [...listed.filter((e) => !isFinished(e)), ...listed.filter((e) => isFinished(e))];
@@ -89,7 +90,7 @@ export function useRecipeList() {
     const q = query.value.trim().toLowerCase();
     if (!q) return listedRecipes.value;
     return listedRecipes.value.filter((entry) =>
-      [entry.coffeeRoaster, entry.coffeeName, entry.profileTitle, entry.grinderModel]
+      [entry.favorite, entry.coffeeRoaster, entry.coffeeName, entry.profileTitle, entry.grinderModel]
         .some((v) => String(v || '').toLowerCase().includes(q))
     );
   });

@@ -100,7 +100,7 @@ const isActiveRecipe = (r) => {
 /**
  * The loaded recipe must stand on a coffee with an open bag. When its last bag
  * is marked done (here, in the bean editor, or on another device), load the
- * FIRST active recipe in the espresso list's default order (pinned first, then
+ * FIRST active recipe in the espresso list's default order (favourites first, then
  * by use) - which also pushes it to the machine. With none left, park
  * (recipeParked): the espresso page shows "No open bags". While parked, the
  * moment a bag opens again the same rule loads that coffee's first recipe.
@@ -122,7 +122,8 @@ export function wireFinishedCoffeeGuard() {
       const loadedFinished = finishedBeanIds.value.has(beanForRecipe(recipe)?.id);
       if (!loadedFinished && !recipeParked.value) return;
       const byUse = NSXCore.sortRecipesByLastUsed(recipes.value, shots.value);
-      const next = [...byUse.filter((r) => r.pinned), ...byUse.filter((r) => !r.pinned)].find(isActiveRecipe);
+      const isFav = (r) => !!NSXCore.recipeFavorite(r);
+      const next = [...byUse.filter(isFav), ...byUse.filter((r) => !isFav(r))].find(isActiveRecipe);
       if (!next) { recipeParked.value = true; return; }
       busy = true;
       try {
